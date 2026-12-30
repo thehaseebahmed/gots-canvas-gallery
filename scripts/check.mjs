@@ -8,8 +8,8 @@
  *
  * A host installs only what the index pins, at the commit it names, by its SHA-256 (ADR 0180 in
  * hermesgots), and it re-checks the page with its own scan at install. This gate is what keeps the
- * index honest about the rest: the shape of a package, no data, no tools, and a version that moves
- * whenever the bytes do. A canvas's screenshots are pinned the same way, each by its own SHA-256.
+ * index honest about the rest: the shape of a package, no data, no tools, recordings that are sound
+ * and nothing else, and a version that moves whenever the bytes do. A canvas's screenshots are pinned the same way, each by its own SHA-256.
  */
 import { createHash } from "node:crypto"
 import { execFileSync } from "node:child_process"
@@ -29,6 +29,17 @@ const CATEGORIES = ["Journal", "Health", "Food", "Travel", "Reading", "Learning"
 const SCREEN = /^([1-9])-(light|dark)\.webp$/
 const MOST_SCREENS = 4
 const SCREEN_BYTES = 300 * 1024
+// A package's `recordings` (ADR 0355 in hermesgots). The host holds them to the same rules in
+// plugin/recordings.py, and one from before this version would install the canvas silent.
+const RECORDINGS_PLUGIN = "0.182.0"
+const RECORDINGS = { groups: 1000, clips: 1000, marks: 200, seconds: 600, name: 300, id: 64 }
+const DOC_BYTES = 256 * 1024
+const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/
+const BITRATES = {
+  1: [32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320],
+  2: [8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
+}
+const RATES = { 3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000] }
 
 const args = process.argv.slice(2)
 const base = args.includes("--base") ? args[args.indexOf("--base") + 1] : null
@@ -63,6 +74,73 @@ function checkPage(slug, html) {
   if (/<script[^>]+\ssrc=/i.test(html)) fail(slug, "the page loads a script from elsewhere")
   if (/<(iframe|object|embed|base)\b/i.test(html)) fail(slug, "the page embeds something from elsewhere")
   if (/\b(src|href)=["']https?:/i.test(html)) fail(slug, "the page loads a resource from the web")
+}
+
+/** Whether bytes are MP3 frames from the first to the last, with no tag before or after them. */
+function isMp3(body) {
+  let at = 0
+  while (at < body.length) {
+    if (at + 4 > body.length || body[at] !== 0xff || (body[at + 1] & 0xe0) !== 0xe0) return false
+    const version = (body[at + 1] >> 3) & 3
+    const layer = (body[at + 1] >> 1) & 3
+    const bitrate = body[at + 2] >> 4
+    const rate = (body[at + 2] >> 2) & 3
+    if (version === 1 || layer !== 1 || bitrate === 0 || bitrate === 15 || rate === 3) return false
+    const kbps = BITRATES[version === 3 ? 1 : 2][bitrate - 1]
+    const samples = version === 3 ? 144 : 72
+    at += Math.floor((samples * kbps * 1000) / RATES[version][rate]) + ((body[at + 2] >> 1) & 1)
+  }
+  return at === body.length && at > 0
+}
+
+const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value)
+const isName = (value, most) =>
+  typeof value === "string" && value.length > 0 && [...value].length <= most && !/[\u0000-\u001f\u007f]/.test(value)
+const isNumber = (value, least, most) => Number.isFinite(value) && value >= least && value <= most
+
+/** Why a clip isn't a recording, or null where it is one. */
+function clipProblem(clip) {
+  if (!isObject(clip) || !("audio" in clip) || !("seconds" in clip)) return "is its audio and its seconds"
+  const extra = Object.keys(clip).find((key) => !["audio", "seconds", "marks"].includes(key))
+  if (extra) return `holds ${extra}, and a clip is only its audio, its seconds and its marks`
+  if (typeof clip.audio !== "string" || !BASE64.test(clip.audio) || !isMp3(Buffer.from(clip.audio, "base64")))
+    return "isn't an MP3 with no tags"
+  if (!isNumber(clip.seconds, 0.01, RECORDINGS.seconds)) return `lasts up to ${RECORDINGS.seconds} seconds`
+  const marks = clip.marks ?? []
+  if (!Array.isArray(marks) || marks.length > RECORDINGS.marks || !marks.every((one) => isNumber(one, 0, 1)))
+    return `has up to ${RECORDINGS.marks} marks, each from 0 to 1`
+  return null
+}
+
+/** A package's recordings: groups of clips, each an MP3, with room for nothing else. */
+function checkRecordings(slug, pkg) {
+  const groups = pkg.recordings
+  if (groups === undefined) return
+  if (!Array.isArray(groups) || groups.length > RECORDINGS.groups)
+    return fail(slug, `recordings are a list of up to ${RECORDINGS.groups} groups`)
+  const needs = pkg.requires?.plugin
+  if (!VERSION.test(needs ?? "") || newer(RECORDINGS_PLUGIN, needs))
+    fail(slug, `a canvas with recordings requires plugin ${RECORDINGS_PLUGIN} or newer`)
+  const seen = new Set()
+  for (const group of groups) {
+    if (!isObject(group) || Object.keys(group).sort().join() !== "clips,id" || !isName(group.id, RECORDINGS.id)) {
+      fail(slug, "each group of recordings is an id and its clips")
+      continue
+    }
+    if (seen.has(group.id)) fail(slug, `two groups of recordings are both ${group.id}`)
+    seen.add(group.id)
+    const clips = isObject(group.clips) ? Object.entries(group.clips) : []
+    if (!clips.length || clips.length > RECORDINGS.clips)
+      fail(slug, `the recordings ${group.id} hold 1 to ${RECORDINGS.clips} clips`)
+    // As the host stores it: every character past ASCII is written as an escape.
+    const stored = JSON.stringify({ clips: group.clips }).replace(/[\u0080-\uffff]/g, "\\u0000")
+    if (stored.length > DOC_BYTES * 0.98) fail(slug, `the recordings ${group.id} are over ${DOC_BYTES / 1024} KB`)
+    for (const [words, clip] of clips) {
+      if (!isName(words, RECORDINGS.name)) fail(slug, `a clip in ${group.id} is named in 1 to ${RECORDINGS.name} characters`)
+      const problem = clipProblem(clip)
+      if (problem) fail(slug, `the clip "${words.slice(0, 40)}" in ${group.id} ${problem}`)
+    }
+  }
 }
 
 /** A WebP by its own bytes, and its width and height from its first chunk. */
@@ -147,6 +225,7 @@ for (const slug of existsSync(CANVASES) ? readdirSync(CANVASES).sort() : []) {
   checkPage(slug, pkg.page?.html)
   if (Array.isArray(pkg.page?.tools) && pkg.page.tools.length) fail(slug, "a store canvas declares no tools")
   if (Array.isArray(pkg.data) && pkg.data.length) fail(slug, "a store canvas carries no data")
+  checkRecordings(slug, pkg)
   const image = pkg.canvas?.image
   if (image && (typeof image !== "string" || !image.startsWith("data:image/") || image.length > IMAGE_CHARS))
     fail(slug, "the canvas's image is an inline picture of at most 96 KB")
