@@ -9,7 +9,7 @@
  * A host installs only what the index pins, at the commit it names, by its SHA-256 (ADR 0180 in
  * hermesgots), and it re-checks the page with its own scan at install. This gate is what keeps the
  * index honest about the rest: the shape of a package, no data, no tools, recordings that are sound
- * and nothing else, and a version that moves whenever the bytes do. A canvas's screenshots are pinned the same way, each by its own SHA-256.
+ * and nothing else, a routine that asks for no more than it may, and a version that moves whenever the bytes do. A canvas's screenshots are pinned the same way, each by its own SHA-256.
  */
 import { createHash } from "node:crypto"
 import { execFileSync } from "node:child_process"
@@ -40,6 +40,15 @@ const BITRATES = {
   2: [8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
 }
 const RATES = { 3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000] }
+
+// The words a page carries for its bot's routine (ADR 0357 in hermesgots), found by the id every canvas
+// uses. They run unattended with the reader's bot, so a store canvas asks for `gots`, which holds the canvas
+// tools, and ways to look things up. 200 and 5,000 are Hermes's own bounds on a routine's name and prompt.
+const ROUTINE = /<script\b[^>]*\bid=["']gots-routine["'][^>]*>([\s\S]*?)<\/script>/gi
+const ROUTINE_KEYS = "name,prompt,schedule,toolsets,when"
+const ROUTINE_TOOLSETS = ["gots", "web", "search", "vision"]
+const ROUTINE_NAME = 200
+const ROUTINE_PROMPT = 5000
 
 const args = process.argv.slice(2)
 const base = args.includes("--base") ? args[args.indexOf("--base") + 1] : null
@@ -143,6 +152,36 @@ function checkRecordings(slug, pkg) {
   }
 }
 
+/** Whether text holds a character a reviewer wouldn't see: a control but a new line, or an invisible one. */
+const hides = (value) => /[^\P{C}\n]/u.test(value.replace(/\p{Extended_Pictographic}\uFE0F?\u200D/gu, ""))
+
+/** The routine a page asks its reader to set up, held to what a stranger's words may ask for. */
+function checkRoutine(slug, html) {
+  const found = typeof html === "string" ? [...html.matchAll(ROUTINE)] : []
+  if (!found.length) return null
+  if (found.length > 1) return fail(slug, "a page declares one gots-routine")
+  let routine
+  try {
+    routine = JSON.parse(found[0][1])
+  } catch {
+    return fail(slug, "gots-routine isn't JSON")
+  }
+  if (!isObject(routine) || Object.keys(routine).sort().join() !== ROUTINE_KEYS)
+    return fail(slug, "gots-routine is its name, when, schedule, toolsets and prompt")
+  for (const key of ["name", "when", "schedule"])
+    if (!isName(routine[key], ROUTINE_NAME) || hides(routine[key]))
+      fail(slug, `gots-routine's ${key} is 1 to ${ROUTINE_NAME} characters, all of them visible`)
+  const { prompt, toolsets } = routine
+  if (!Array.isArray(toolsets) || !toolsets.includes("gots") || !toolsets.every((one) => ROUTINE_TOOLSETS.includes(one)))
+    fail(slug, `gots-routine's toolsets are gots and any of ${ROUTINE_TOOLSETS.slice(1).join(", ")}`)
+  if (typeof prompt !== "string" || [...prompt].length > ROUTINE_PROMPT)
+    return fail(slug, `gots-routine's prompt is at most ${ROUTINE_PROMPT} characters`)
+  if (hides(prompt)) fail(slug, "gots-routine's prompt holds a character nobody can see")
+  for (const word of ["{canvas}", "canvas_data_write"])
+    if (!prompt.includes(word)) fail(slug, `gots-routine's prompt never says ${word}`)
+  return routine
+}
+
 /** A WebP by its own bytes, and its width and height from its first chunk. */
 function webpSize(body) {
   if (body.length < 30 || body.toString("latin1", 0, 4) !== "RIFF" || body.toString("latin1", 8, 12) !== "WEBP") return null
@@ -188,6 +227,7 @@ function checkScreens(slug, dir) {
 }
 
 const entries = []
+const routines = []
 for (const slug of existsSync(CANVASES) ? readdirSync(CANVASES).sort() : []) {
   const dir = join(CANVASES, slug)
   if (!SLUG.test(slug)) {
@@ -226,6 +266,8 @@ for (const slug of existsSync(CANVASES) ? readdirSync(CANVASES).sort() : []) {
   if (Array.isArray(pkg.page?.tools) && pkg.page.tools.length) fail(slug, "a store canvas declares no tools")
   if (Array.isArray(pkg.data) && pkg.data.length) fail(slug, "a store canvas carries no data")
   checkRecordings(slug, pkg)
+  const routine = checkRoutine(slug, pkg.page?.html)
+  if (routine) routines.push([slug, routine])
   const image = pkg.canvas?.image
   if (image && (typeof image !== "string" || !image.startsWith("data:image/") || image.length > IMAGE_CHARS))
     fail(slug, "the canvas's image is an inline picture of at most 96 KB")
@@ -268,6 +310,13 @@ if (problems.length) {
   process.exit(1)
 }
 console.log(`✓ ${entries.length} canvas${entries.length === 1 ? "" : "es"}`)
+
+// No check can judge what a prompt asks for, so whoever merges is shown every word of it. The bar in front
+// keeps a line of it from reading as a command to GitHub's runner.
+for (const [slug, one] of routines)
+  console.log(
+    [`${slug} asks for a routine: ${one.name} (${one.when}, ${one.toolsets.join(", ")})`, ...one.prompt.split("\n")].join("\n  | "),
+  )
 
 if (write) {
   const index = { format: 1, commit: git("rev-parse", "HEAD"), categories: CATEGORIES, canvases: entries }
