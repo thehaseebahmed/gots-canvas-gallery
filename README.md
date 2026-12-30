@@ -41,6 +41,23 @@ ship.
 
 An export never writes `recordings`, so add them to the exported file by hand.
 
+### Routines
+
+A page can't search the web or run on a schedule. A canvas that needs that carries the words for a
+routine, which its reader copies and sends to their bot. Copy the block in
+[`routine.md`](https://github.com/thehaseebahmed/hermesgots/blob/main/plugin/skills/canvas-craft/routine.md),
+so every canvas asks the same way.
+
+The words run unattended with somebody else's bot, so in this gallery:
+
+- `toolsets` is `gots` and any of `web`, `search` and `vision`, so no terminal, files or connected apps.
+  `gots` holds more than the canvas tools, such as asking another bot, so the prompt is read for that too.
+- `prompt` is at most 5,000 characters, with none that are invisible. It writes only to its own canvas and
+  sends nothing anywhere.
+- The Check job prints the whole prompt. Paste it in the pull request too: the owner reads every word
+  before merging.
+- An update never changes a routine that a reader already set up. Keep drawing what the old words write.
+
 ### Rules
 
 A store canvas carries no data and declares no tools. When you change a package, raise its

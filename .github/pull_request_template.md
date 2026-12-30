@@ -15,6 +15,10 @@ One canvas per pull request. Leave index.json alone: a job writes it after the m
 
 <!-- Where its readings or entries come from (typed in, a file, the bot), what it reads from the host, and what stays on the device. -->
 
+## Routine
+
+<!-- Only for a canvas that carries one; delete otherwise. When it runs, what it may use, and its whole prompt. -->
+
 ## Updating
 
 <!-- Updates only; delete for a new canvas. An update keeps people's data: how does the old data open in this version, and what does Undo bring back? -->
