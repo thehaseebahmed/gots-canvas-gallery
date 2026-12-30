@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "commit": "8ba41e79a3989ad97437e2a008eaa7debb688b53",
+  "commit": "4e2b7f22c5cdda757824363977869fee61934bd3",
   "categories": [
     "Journal",
     "Health",
@@ -145,6 +145,70 @@
       ],
       "requires": {
         "plugin": "0.182.0"
+      }
+    },
+    {
+      "slug": "gots-herald",
+      "path": "canvases/gots-herald/package.gots-canvas.json",
+      "sha256": "483a0fd664d89b1b81e1b8b2ab52371e3bda5727469dfab5066618a8d96cec9a",
+      "size": 316239,
+      "version": "1.0.0",
+      "title": "The Gots Herald",
+      "summary": "A daily newspaper your bot prints from the web. Swipe to turn the page, and fold it to one, three or seven minutes. Opens on a made-up sample until the first paper.",
+      "category": "Reading",
+      "mark": "newspaper",
+      "screens": [
+        {
+          "dark": {
+            "path": "canvases/gots-herald/screens/1-dark.webp",
+            "sha256": "99bba61225bb2cf3f9819b8a7f523bf72bd073ff29c5fd7605f72c7eae5b9cd0",
+            "size": 111698
+          },
+          "light": {
+            "path": "canvases/gots-herald/screens/1-light.webp",
+            "sha256": "996be62eda34fd08457f91695283554ec3cf8a21104369d9c3f16c67bdc04a2e",
+            "size": 111422
+          }
+        },
+        {
+          "dark": {
+            "path": "canvases/gots-herald/screens/2-dark.webp",
+            "sha256": "e905b86582c8252b0737329f4526d3a2abc39ebdfec15f40f0fd88b7151511fa",
+            "size": 119994
+          },
+          "light": {
+            "path": "canvases/gots-herald/screens/2-light.webp",
+            "sha256": "1bc6420ee3292776b7fc6582fc12c974407ab06956b63887c5e699a68739600b",
+            "size": 118810
+          }
+        },
+        {
+          "dark": {
+            "path": "canvases/gots-herald/screens/3-dark.webp",
+            "sha256": "dfabe196a4f8082fd3c29b88352907629763f8a3a1e3961035bf6c4c2fa4a1e6",
+            "size": 103464
+          },
+          "light": {
+            "path": "canvases/gots-herald/screens/3-light.webp",
+            "sha256": "f517a859d16008ee9d3bcf13cafbdc7f9dec37349b3332971185a66b6561f91d",
+            "size": 105630
+          }
+        },
+        {
+          "dark": {
+            "path": "canvases/gots-herald/screens/4-dark.webp",
+            "sha256": "9174788dee8b89025e199a0b9fc115bd8556e005aeba47c1ac3f39e44e952de5",
+            "size": 88790
+          },
+          "light": {
+            "path": "canvases/gots-herald/screens/4-light.webp",
+            "sha256": "0a18ce303f5c078c78f33aeb9cdae1c2efa19970b9410e969ec1dd4730d49c5c",
+            "size": 87992
+          }
+        }
+      ],
+      "requires": {
+        "plugin": "0.129.0"
       }
     },
     {
